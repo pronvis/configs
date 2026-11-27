@@ -5,7 +5,9 @@
 -- matching the previous behavior. To give a filetype a dedicated formatter
 -- later, add it to `formatters_by_ft` (e.g. prettier, stylua, clang-format).
 require("conform").setup({
-    formatters_by_ft = {},
+    formatters_by_ft = {
+        xml = { "xmllint" },
+    },
 
     -- Use the LSP server's formatter when no formatter is configured above.
     default_format_opts = {
