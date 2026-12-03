@@ -1,0 +1,5 @@
+#!/bin/sh
+
+name=${1:?Usage: kfind PATTERN}
+decomposed=$(printf '%s' "$name" | /usr/bin/iconv -f UTF-8 -t UTF-8-MAC)
+find . \( -iname "$name" -o -iname "$decomposed" \)

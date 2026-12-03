@@ -90,6 +90,12 @@ gpg-connect-agent /bye      # should say "connection to the agent established"
 Also ensure `pinentry-mac` is installed (it's in `BREW_PACKAGES` and referenced
 by `gpg-agent.conf`); `pinentry-curses` hangs inside other TUIs.
 
+## Scripts
+
+Run [`kfind`](scripts/kfind) from the directory you want to search. `kfind 'hello'`
+matches the name `hello` case-insensitively; `kfind '*hello*'` also matches
+names containing `hello`. Quote patterns so your shell doesn't expand them.
+
 ## NeoVim
 
 LSP servers are installed automatically via Mason during `./install.sh tools`:
