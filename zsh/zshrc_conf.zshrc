@@ -134,6 +134,55 @@ if (( ${+ZSH_HIGHLIGHT_STYLES} )); then
 	ZSH_HIGHLIGHT_STYLES[comment]='fg=magenta'
 fi
 
+# Compose decomposed (NFD) Hangul before zsh draws it. macOS filenames often
+# spell 눈 as three jamo; tmux and kitty draw those in 2 cells but zsh counts 4,
+# so its cursor drifts and redraws leave garbage or eat the previous line.
+# Paths still resolve: APFS ignores normalization when looking up names.
+_hangul_lv=
+for (( _cp = 0xAC00; _cp <= 0xD7A3; _cp += 28 )); do _hangul_lv+=${(#)_cp}; done
+unset _cp
+_compose_hangul() {
+	emulate -L zsh
+	setopt extended_glob
+	local -a match mbegin mend
+	# initial + vowel, then + final: the final may arrive after the first two
+	# are already composed, when jamo come in as separate keystrokes.
+	REPLY=${1//(#b)([$'\u1100'-$'\u1112'])([$'\u1161'-$'\u1175'])/${(#):-$(( 0xAC00 + ((##$match[1] - 0x1100) * 21 + ##$match[2] - 0x1161) * 28 ))}}
+	REPLY=${REPLY//(#b)([$_hangul_lv])([$'\u11a8'-$'\u11c2'])/${(#):-$(( ##$match[1] + ##$match[2] - 0x11A7 ))}}
+}
+
+_compose_hangul_line() {
+	[[ $BUFFER$POSTDISPLAY == *[$'\u1161'-$'\u11c2']* ]] || return 0
+	local REPLY left
+	_compose_hangul "$LBUFFER"; left=$REPLY
+	_compose_hangul "$RBUFFER"
+	BUFFER=$left$REPLY CURSOR=$#left
+	if [[ -n $POSTDISPLAY ]]; then
+		_compose_hangul "$POSTDISPLAY"; POSTDISPLAY=$REPLY
+	fi
+}
+# zsh-autosuggestions wraps every widget and calls this right before `zle -R`.
+# A zle-line-pre-redraw hook is too late: that `zle -R` has already drawn.
+functions[_zsh_autosuggest_highlight_apply]="_compose_hangul_line
+$functions[_zsh_autosuggest_highlight_apply]"
+
+# bracketed-paste-magic (enabled by oh-my-zsh) draws the paste on its own.
+_compose_hangul_paste() {
+	local REPLY
+	_compose_hangul "$PASTED"
+	PASTED=$REPLY
+}
+zstyle :bracketed-paste-magic paste-init _compose_hangul_paste
+
+# The prompt shows %1v (psvar[1]) instead of %~ for the same reason.
+_compose_hangul_prompt_dir() {
+	local REPLY
+	_compose_hangul "${(%):-%~}"
+	psvar[1]=$REPLY
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _compose_hangul_prompt_dir
+
 fpath+=("$HOME/.zsh_functions")
 
 # Homebrew's prefix is a constant, but `brew --prefix` spawns a bash+ruby
@@ -232,7 +281,7 @@ pk () {
  fi
 }
 
-local ret_status="%(?:%{$fg_bold[green]%}%~ ➜ :%{$fg_bold[red]%}%~ ➜ )"
+local ret_status="%(?:%{$fg_bold[green]%}%1v ➜ :%{$fg_bold[red]%}%1v ➜ )"
 PROMPT='${ret_status}%{$reset_color%}$(git_prompt_info)'
 
 # Don't share history across tabs
